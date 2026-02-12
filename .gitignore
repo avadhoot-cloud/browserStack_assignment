@@ -1,0 +1,42 @@
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Environments
+venv/
+.venv/
+env/
+.env
+
+# Distribution / Packaging
+build/
+dist/
+*.egg-info/
+
+# Tests coverages
+.coverage
+htmlcov/
+.pytest_cache/
+
+# Logs
+log/
+logs/
+*.log
+
+# Project specific artifacts (generated)
+images/
+results.json
+presentation.pptx
+generate_ppt.py
+
+# Editor / IDE
+.vscode/
+.idea/
+.DS_Store
+
+# Driver logs
+geckodriver.log
+chromedriver.log
