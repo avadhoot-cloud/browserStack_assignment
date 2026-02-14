@@ -21,44 +21,73 @@ class Runner:
         self.translator = TranslatorService()
         self.analyzer = TextAnalyzer()
 
-    def _get_driver(self, thread_name: str = "Main") -> webdriver.Remote:
-        """Initializes and returns a Selenium WebDriver instance."""
+    def _get_driver(self, thread_id: int) -> webdriver.Remote:
+        """Initializes and returns a Selenium WebDriver instance with platform rotation."""
         if self.use_browserstack:
-            # BrowserStack configuration
             bs_user = os.getenv("BROWSERSTACK_USERNAME")
             bs_key = os.getenv("BROWSERSTACK_ACCESS_KEY")
             
             if not bs_user or not bs_key:
                 raise ValueError("BrowserStack credentials not found in environment.")
 
-            desired_cap = {
-                'bstack:options': {
-                    'os': 'Windows',
-                    'osVersion': '11',
-                    'sessionName': f'ElPais-Scraper-{thread_name}',
-                    'projectName': 'BrowserStack Assignment',
-                    'buildName': 'Build-1.0',
-                    'userName': bs_user,
-                    'accessKey': bs_key
-                },
-                'browserName': 'Chrome',
-                'browserVersion': 'latest'
+            # Define a matrix of different platforms (Desktop and Mobile)
+            platforms = [
+                {"os": "Windows", "osVersion": "11", "browserName": "Chrome", "browserVersion": "latest"},
+                {"os": "OS X", "osVersion": "Ventura", "browserName": "Safari", "browserVersion": "latest"},
+                {"deviceName": "iPhone 14", "osVersion": "16", "browserName": "Safari"},
+                {"deviceName": "Google Pixel 8", "osVersion": "14", "browserName": "Chrome"}
+            ]
+            
+            # Select platform based on thread ID to ensure variety in parallel runs
+            selected_platform = platforms[thread_id % len(platforms)]
+            
+            bstack_options = {
+                'projectName': 'BrowserStack Multi-Platform Assignment',
+                'buildName': 'Multi-Platform-Build-1.0',
+                'sessionName': f'ElPais-Scraper-{selected_platform.get("browserName", "Browser")}-Thread-{thread_id}',
+                'userName': bs_user,
+                'accessKey': bs_key
             }
+
+            # Merge platform specific keys into bstack_options
+            for key, value in selected_platform.items():
+                if key not in ['browserName', 'browserVersion']:
+                    bstack_options[key] = value
+
+            options = None
+            browser_name = selected_platform.get("browserName", "Chrome").lower()
             
-            # BrowserStack Hub URL
+            if browser_name == "chrome":
+                options = webdriver.ChromeOptions()
+            elif browser_name == "safari":
+                options = webdriver.SafariOptions()
+            elif browser_name == "firefox":
+                options = webdriver.FirefoxOptions()
+            else:
+                options = webdriver.ChromeOptions()
+            
+            if "browserVersion" in selected_platform:
+                options.browser_version = selected_platform["browserVersion"]
+            
+            options.set_capability('bstack:options', bstack_options)
+            
             hub_url = 'https://hub-cloud.browserstack.com/wd/hub'
-            
-            options = webdriver.ChromeOptions()
-            for key, value in desired_cap.items():
-                options.set_capability(key, value)
-            
             return webdriver.Remote(command_executor=hub_url, options=options)
         else:
             # Local Chrome configuration
             chrome_options = Options()
-            chrome_options.add_argument("--headless") # Run headless for speed
+            chrome_options.page_load_strategy = 'eager'  # Wait only for DOMContentLoaded
+            chrome_options.add_argument("--headless=new") # Modern headless mode
+            chrome_options.add_argument("--window-size=1920,1080")
             chrome_options.add_argument("--disable-gpu")
             chrome_options.add_argument("--no-sandbox")
+            chrome_options.add_argument("--disable-dev-shm-usage")
+            chrome_options.add_argument("user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
+            
+            # Anti-bot detection
+            chrome_options.add_experimental_option("excludeSwitches", ["enable-automation"])
+            chrome_options.add_experimental_option('useAutomationExtension', False)
+            
             service = Service(ChromeDriverManager().install())
             return webdriver.Chrome(service=service, options=chrome_options)
 
@@ -68,7 +97,7 @@ class Runner:
         driver = None
         articles = []
         try:
-            driver = self._get_driver(thread_name=f"Worker-{thread_id}")
+            driver = self._get_driver(thread_id=thread_id)
             scraper = ElPaisScraper(driver)
             scraper.navigate_to_opinion()
             articles = scraper.get_articles(limit=5)

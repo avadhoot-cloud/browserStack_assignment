@@ -33,6 +33,11 @@ class ElPaisScraper:
         """Navigates to the Opinion section of El Pais."""
         try:
             self.driver.get(self.OPINION_URL)
+            
+            # Explicitly wait for body since we use 'eager' loading strategy
+            WebDriverWait(self.driver, 10).until(
+                EC.presence_of_element_located((By.TAG_NAME, "body"))
+            )
 
             # Handle cookie banner (if present)
             try:
