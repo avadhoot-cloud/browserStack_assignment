@@ -29,10 +29,6 @@ class ElPaisScraper:
         self.driver = driver
         self.wait = WebDriverWait(self.driver, 15)
 
-    # ---------------------------------------------------
-    # NAVIGATION
-    # ---------------------------------------------------
-
     def navigate_to_opinion(self):
         """Navigates to the Opinion section of El Pais."""
         try:
@@ -49,10 +45,6 @@ class ElPaisScraper:
 
         except Exception as e:
             raise ScraperError(f"Failed to navigate to Opinion section: {e}")
-
-    # ---------------------------------------------------
-    # GET ARTICLES (SAFE VERSION)
-    # ---------------------------------------------------
 
     def get_articles(self, limit: int = 5) -> List[Dict[str, str]]:
         """
@@ -92,10 +84,6 @@ class ElPaisScraper:
             raise ScraperError(f"Error fetching articles: {e}")
 
         return articles_data
-
-    # ---------------------------------------------------
-    # SCRAPE SINGLE ARTICLE (WITH RETRY)
-    # ---------------------------------------------------
 
     def _scrape_article_details(self, url: str, retries: int = 2) -> Optional[Dict[str, str]]:
         """
@@ -165,10 +153,6 @@ class ElPaisScraper:
                 return None
 
         return None
-
-    # ---------------------------------------------------
-    # IMAGE SAVING
-    # ---------------------------------------------------
 
     def save_image(self, image_url: str, save_dir: str = "images") -> Optional[str]:
         """

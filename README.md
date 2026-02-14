@@ -20,7 +20,7 @@ Automated Selenium script to scrape El Pais Opinion articles, translate headers,
     pip install -r requirements.txt
     ```
 4.  Configure Environment:
-    - Copy `.env.example` to `.env`
+    - Create `.env`
     - Fill in `BROWSERSTACK_USERNAME` and `BROWSERSTACK_ACCESS_KEY`
 
 ## Usage
