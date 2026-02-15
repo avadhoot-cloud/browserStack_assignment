@@ -111,9 +111,13 @@ class Runner:
                     
         except Exception as e:
             print(f"[Thread-{thread_id}] Error: {e}")
+            return []
         finally:
             if driver:
-                driver.quit()
+                try:
+                    driver.quit()
+                except Exception as quit_error:
+                    print(f"[Thread-{thread_id}] Warning: Could not close browser cleanly: {quit_error}")
         
         return articles
 

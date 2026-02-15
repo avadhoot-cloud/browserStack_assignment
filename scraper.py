@@ -1,6 +1,7 @@
 import os
 import requests
 import uuid
+import time
 from typing import List, Dict, Optional
 from selenium import webdriver
 from selenium.webdriver.common.by import By
@@ -27,7 +28,7 @@ class ElPaisScraper:
 
     def __init__(self, driver: webdriver.Remote):
         self.driver = driver
-        self.wait = WebDriverWait(self.driver, 15)
+        self.wait = WebDriverWait(self.driver, 25)
 
     def navigate_to_opinion(self):
         """Navigates to the Opinion section of El Pais."""
@@ -35,21 +36,27 @@ class ElPaisScraper:
             self.driver.get(self.OPINION_URL)
             
             # Explicitly wait for body since we use 'eager' loading strategy
-            WebDriverWait(self.driver, 10).until(
+            WebDriverWait(self.driver, 25).until(
                 EC.presence_of_element_located((By.TAG_NAME, "body"))
             )
 
+            # Give the JS a moment to inject the consent banner on slow emulators
+            time.sleep(3)
+
             # Handle cookie banner (if present)
             try:
-                cookie_btn = WebDriverWait(self.driver, 5).until(
+                cookie_btn = WebDriverWait(self.driver, 30).until(
                     EC.element_to_be_clickable((By.ID, "didomi-notice-agree-button"))
                 )
                 cookie_btn.click()
+                print("Cleared cookie consent banner.")
+                time.sleep(2) # Give it a second to animate away
             except TimeoutException:
+                print("Cookie banner did not appear within 30 seconds. Continuing...")
                 pass
 
         except Exception as e:
-            raise ScraperError(f"Failed to navigate to Opinion section: {e}")
+            raise ScraperError(f"Failed to navigate to Opinion section: {type(e).__name__}: {e}")
 
     def get_articles(self, limit: int = 5) -> List[Dict[str, str]]:
         """
@@ -62,7 +69,7 @@ class ElPaisScraper:
         try:
             # Wait until links are visible (stronger than presence)
             self.wait.until(
-                EC.visibility_of_all_elements_located(
+                EC.presence_of_element_located(
                     (By.CSS_SELECTOR, "article h2 > a")
                 )
             )
@@ -86,7 +93,13 @@ class ElPaisScraper:
                     articles_data.append(data)
 
         except Exception as e:
-            raise ScraperError(f"Error fetching articles: {e}")
+            # Take a picture of the failure!
+            screenshot_name = f"error_screenshot.png"
+            self.driver.save_screenshot(screenshot_name)
+            
+            print(f"Error fetching articles: {type(e).__name__}")
+            print(f"Saved screenshot of the screen at the time of failure: {screenshot_name}")
+            raise ScraperError(f"Error fetching articles: {type(e).__name__}: {e}")
 
         return articles_data
 
@@ -103,35 +116,39 @@ class ElPaisScraper:
                 self.driver.get(url)
 
                 # Wait for title to be visible
-                title_element = self.wait.until(
-                    EC.visibility_of_element_located((By.CSS_SELECTOR, "h1"))
-                )
-
-                title = title_element.text.strip()
-                if not title:
-                    return None
+                try:
+                    title_element = self.wait.until(
+                        EC.visibility_of_element_located((By.CSS_SELECTOR, "h1.a_t, h1"))
+                    )
+                    title = title_element.get_attribute("textContent").strip()
+                except Exception:
+                    print(f"Warning: Could not find article title for {url}")
+                    title = "Title Not Found"
 
                 # Wait for article body
-                self.wait.until(
-                    EC.presence_of_element_located(
-                        (By.CSS_SELECTOR, "div[data-dtm-region='articulo_cuerpo']")
+                CONTENT_SELECTORS = "div.a_c, article, div[data-dtm-region='articulo_cuerpo']"
+                try:
+                    container = self.wait.until(
+                        EC.presence_of_element_located((By.CSS_SELECTOR, CONTENT_SELECTORS))
                     )
-                )
+                    paragraphs = container.find_elements(By.TAG_NAME, "p")
+                except TimeoutException:
+                    print(f"Could not find article body for URL: {url} - DOM structure unknown.")
+                    paragraphs = []
 
-                content_elements = self.driver.find_elements(
-                    By.CSS_SELECTOR,
-                    "div[data-dtm-region='articulo_cuerpo'] p",
-                )
-
-                content = "\n".join(
-                    [el.text.strip() for el in content_elements if el.text.strip()]
-                )
+                content_parts = []
+                for p in paragraphs:
+                    text = p.text.strip()
+                    if text:
+                        content_parts.append(text)
+                
+                content = "\n\n".join(content_parts)
 
                 # Extract main image
                 image_url = ""
                 try:
                     img_element = self.driver.find_element(
-                        By.CSS_SELECTOR, "article img"
+                        By.CSS_SELECTOR, "figure img"
                     )
                     image_url = (
                         img_element.get_attribute("src")
